@@ -159,6 +159,7 @@ export function resolveOpenClawPluginToolInputs(params: {
       assertMemoryAudienceCurrent: options?.memoryAudience
         ? () => assertMemoryAudienceCurrent(options.memoryAudience!)
         : undefined,
+      privateSession: options?.memoryAudience?.privateSession === true || undefined,
       conversationReadOrigin: normalizeConversationReadInvocationOrigin(
         options?.conversationReadOrigin,
       ),

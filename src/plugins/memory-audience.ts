@@ -160,6 +160,10 @@ function assertRecordCurrent(record: AudienceRecord): void {
   }
 }
 
+function privateSessionFact(lineagePrivate: boolean): { privateSession?: true } {
+  return lineagePrivate ? { privateSession: true } : {};
+}
+
 function mintMemoryAudience(
   audience: MemoryAudience,
   sessionKey: string,
@@ -224,6 +228,7 @@ export async function resolveMemoryAudienceFromEntry(
   const record: AudienceRecord = { leases: [], state: "current", holders: 0 };
   let requiredLifecycleRevision: string | undefined;
   let sessionIdOnly = false;
+  let lineagePrivate = false;
   // A scheduled occurrence's requester check caps owner status for the whole
   // lineage: no spawn receipt on any hop can restore what this run lost.
   const scheduledOwnerCap = params.scheduledParent?.senderIsOwner;
@@ -289,6 +294,7 @@ export async function resolveMemoryAudienceFromEntry(
       }
       record.leases.push(lease);
       sessionIdOnly = false;
+      lineagePrivate ||= entry.privateSession === true;
 
       const parent = depth === 0 ? params.scheduledParent : undefined;
       if (parent?.sessionKey === sessionKey) {
@@ -381,7 +387,11 @@ export async function resolveMemoryAudienceFromEntry(
       if (entry.chatType === "direct" && senderIsOwner === true && scheduledOwnerCap !== false) {
         return {
           status: "granted",
-          ...mintMemoryAudience({ kind: "owner-private", agentId }, params.sessionKey, record),
+          ...mintMemoryAudience(
+            { kind: "owner-private", agentId, ...privateSessionFact(lineagePrivate) },
+            params.sessionKey,
+            record,
+          ),
         };
       }
       if (crossedAgents) {
@@ -398,7 +408,13 @@ export async function resolveMemoryAudienceFromEntry(
         return {
           status: "granted",
           ...mintMemoryAudience(
-            { kind: "conversation", agentId, sessionKey, sessionId },
+            {
+              kind: "conversation",
+              agentId,
+              sessionKey,
+              sessionId,
+              ...privateSessionFact(lineagePrivate),
+            },
             params.sessionKey,
             record,
           ),
