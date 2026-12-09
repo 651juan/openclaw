@@ -55,6 +55,7 @@ import {
   hasSessionControlAuthority,
   prepareSandboxSessionTools,
 } from "../agents/tools/sessions-operator-authority.js";
+import { readSessionPrivateFact } from "../agents/tools/sessions-private-target.js";
 import type { SourceReplyDeliveryMode } from "../auto-reply/get-reply-options.types.js";
 import type { SessionEventSourcePolicy } from "../auto-reply/reply/session-event-contract.js";
 import type { ConversationReadInvocationOrigin } from "../channels/plugins/conversation-read-origin.js";
@@ -73,6 +74,7 @@ import {
   resolveGatewayRequesterToolPolicies,
   resolveGatewaySenderAuthority,
 } from "./tool-resolution-authority.js";
+import { buildGatewayCommonToolOptions } from "./tool-resolution-common-options.js";
 
 type GatewayScopedToolSurface = "http" | "loopback";
 
@@ -339,39 +341,20 @@ export async function resolveGatewayScopedTools(
     admittedRunId: surface === "loopback" ? params.runId : undefined,
   };
   const swarmCollectorContext = resolveSwarmCollectorToolContext(swarmCollectorAdmission);
-  const commonToolOptions = () => ({
-    prepareHostFileMutation,
-    requesterOrigin: params.requesterOrigin,
-    operatorProfileId: params.operatorProfileId,
-    conversationId: params.conversationId,
-    chatType: params.chatType,
-    runId: params.runId,
-    inboundEventKind: params.inboundEventKind,
-    sourceReplyDeliveryMode,
-    taskSuggestionDeliveryMode: params.taskSuggestionDeliveryMode,
-    currentMessageId: params.currentMessageId,
-    currentConversationOrigin: params.currentConversationOrigin,
-    currentInboundAudio: params.currentInboundAudio,
-    sessionId: params.sessionId,
-    requireExplicitMessageTarget: params.requireExplicitMessageTarget,
-    senderIsOwner,
-    gitContributorProfileId: params.gitContributorProfileId,
-    config: params.cfg,
-    sessionConfigSource: "runtime" as const,
-    modelProvider: params.modelProvider,
-    modelId: params.modelId,
-    webSearchModelSelection: params.webSearchModelSelection,
-    modelHasVision: params.modelHasVision,
-    requesterModel: params.requesterModel,
-    pairedNodeComputerUse: params.pairedNodeComputerUse,
-    clientCaps: params.clientCaps,
-    gatewayUiCommandTarget: params.gatewayUiCommandTarget,
-    workspaceDir,
-    sessionPermissionPolicy,
-    // Transport dispatchers own hooks for both tool factories.
-    wrapBeforeToolCallHook: false,
-    agentAccountId: params.accountId,
-  });
+  const privateSession = await readSessionPrivateFact(
+    params.cfg,
+    params.sessionKey,
+    params.agentId,
+  );
+  const commonToolOptions = () =>
+    buildGatewayCommonToolOptions(params, {
+      privateSession,
+      prepareHostFileMutation,
+      sourceReplyDeliveryMode,
+      senderIsOwner,
+      workspaceDir,
+      sessionPermissionPolicy,
+    });
   const delegatedExecPolicy = projectAgentToolsExecPolicy({
     options: { config: params.cfg, exec: params.execOverrides, sessionPermissionPolicy },
     execConfig: resolveExecToolConfig({ cfg: params.cfg, agentId: policyAgentId }),

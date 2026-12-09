@@ -37,6 +37,7 @@ import {
 } from "./protocol.js";
 import { isCodexResponsesOAuthRun } from "./responses-oauth.js";
 import type { CodexThreadConfigurationOptions } from "./thread-configuration-options.js";
+import { buildCodexRunFeatureOverrides } from "./thread-feature-overrides.js";
 import { fingerprintJsonObject } from "./thread-fingerprints.js";
 import {
   CODEX_NATIVE_PERSONALITY_NONE,
@@ -158,6 +159,7 @@ export type CodexThreadConfigurationContext = CodexThreadPromptContext &
     | "requireWorkspaceOnly"
     | "trigger"
     | "memoryAudience"
+    | "privateSession"
   >;
 
 /** Common deterministic start/resume/fork fields; no run resources or unsupported setters. */
@@ -497,10 +499,7 @@ export function buildCodexRuntimeThreadConfigForRun(
             "skills.bundled.enabled": false,
           }
         : undefined,
-      params.pluginHarnessToolPolicySafeDeniedTools?.includes("image_generate")
-        ? { "features.image_generation": false }
-        : undefined,
-      params.memoryAudience?.privateSession ? { "features.memories": false } : undefined,
+      buildCodexRunFeatureOverrides(params),
       shouldDisableCodexToolSearchForModel(params.modelId)
         ? { "features.multi_agent": false }
         : undefined,

@@ -238,6 +238,7 @@ export type PreparedCliRunContext = {
   hostOwnedTools?: readonly string[];
   /** Host-minted memory audience for this turn's hooks; its leases release with run cleanup. */
   memoryAudience?: MemoryAudience;
+  privateSession?: true;
   preparedBackend: CliPreparedBackend;
   /** Enforced timeout of this run's managed Claude MCP server, when present. */
   managedMcpToolTimeoutMs?: number;

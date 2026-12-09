@@ -369,6 +369,7 @@ export async function prepareEmbeddedAttemptToolBase(params: {
         pairedNodeComputerUse,
         conversationRecall: attempt.conversationRecall,
         memoryAudience: attempt.memoryAudience,
+        privateSession: attempt.privateSession === true,
         oneShotCliRun: attempt.oneShotCliRun,
         toolSearchCatalogRef,
         codeModeSkills,

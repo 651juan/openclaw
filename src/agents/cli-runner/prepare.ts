@@ -1534,7 +1534,7 @@ async function prepareCliRunContextWithinReadFence(
       cwd,
       backendResolved,
       hostOwnedTools,
-      ...(turnAudience.memoryAudience ? { memoryAudience: turnAudience.memoryAudience } : {}),
+      ...turnAudience.runFacts,
       preparedBackend: preparedBackendFinal,
       ...(loopbackServerConfig &&
       !systemAgentMcpConfig &&
