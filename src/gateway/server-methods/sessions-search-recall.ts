@@ -6,6 +6,7 @@ import {
   createSessionVisibilityRowChecker,
   resolveSessionToolContext,
 } from "../../agents/tools/sessions-helpers.js";
+import { isPrivateSessionHiddenFromSync } from "../../config/sessions/private-session.js";
 import { resolvePersistedSessionStoreOwnerForKey } from "../../config/sessions/session-store-owner.js";
 import { compareSessionTranscriptSearchHits } from "../../config/sessions/session-transcript-search-policy.js";
 import { searchSessionTranscripts } from "../../config/sessions/session-transcript-search.js";
@@ -123,7 +124,12 @@ export async function searchRecallSessionTranscripts(params: {
       if (
         !row ||
         row.entry.incognito ||
-        (row.entry.privateSession && key !== context.effectiveRequesterKey) ||
+        isPrivateSessionHiddenFromSync({
+          targetKey: key,
+          requesterKey: context.effectiveRequesterKey,
+          readEntry: (sessionKey) =>
+            sessionKey === key ? row.entry : read.describe({ ...target, key: sessionKey })?.entry,
+        }) ||
         row.selection.isPhantom
       ) {
         return false;
