@@ -120,7 +120,12 @@ export async function searchRecallSessionTranscripts(params: {
       // another store's federated copy of the same sentinel.
       const globalRow = key === "global" ? read.describe({ ...target, key }) : undefined;
       const row = key === "global" ? globalRow : prepared.getTarget(key);
-      if (!row || row.entry.incognito || row.selection.isPhantom) {
+      if (
+        !row ||
+        row.entry.incognito ||
+        (row.entry.privateSession && key !== context.effectiveRequesterKey) ||
+        row.selection.isPhantom
+      ) {
         return false;
       }
       if (

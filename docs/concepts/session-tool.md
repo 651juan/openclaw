@@ -621,7 +621,8 @@ Keep explicit `tree` when relying on its owned native/ACP child exception, or
 use the default `all` with the appropriate `tools.agentToAgent` policy. A sandboxed
 caller under the default spawned-only session
 tool clamp stays limited to its spawn subtree. Incognito sessions remain hidden
-from every cross-session tool. Ambient group watches still add activity notices
+from every cross-session tool. [Private DM sessions](/concepts/session#private-dm-sessions) and the
+sessions they spawn are hidden the same way from every other session, including other private sessions. Ambient group watches still add activity notices
 and prompt hints; they do not grant access.
 
 <a id="further-reading" />

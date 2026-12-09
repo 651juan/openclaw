@@ -479,3 +479,17 @@ it("commits group and delivery facts with creation for one host-bound admission"
     expect(takeInProcessFreshChildSession(request)).toBeUndefined();
   });
 });
+
+it("seals a child spawned from a private session as private", async () => {
+  await withOpenClawTestState({ label: "spawn-private-parent" }, async () => {
+    const storePath = resolveOpenClawAgentSqlitePath({ agentId: "main" });
+    await upsertSessionEntryCore(
+      { storePath, sessionKey },
+      { sessionId: "private-parent", updatedAt: 1, privateSession: true },
+    );
+    expect(await spawn({ expectedParentSessionId: "private-parent" })).toMatchObject({
+      status: "ok",
+    });
+    expect(readEntry(storePath, childSessionKey)?.privateSession).toBe(true);
+  });
+});

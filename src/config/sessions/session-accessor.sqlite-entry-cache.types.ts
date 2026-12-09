@@ -73,6 +73,7 @@ function selectSessionSharingEntry(entry: InternalSessionEntry) {
       : { repositoryWorkspaceId: entry.repositoryWorkspaceId }),
     visibility: entry.visibility,
     incognito: entry.incognito,
+    privateSession: entry.privateSession,
     createdActor: entry.createdActor,
     owner: entry.owner,
     sandbox: entry.sandbox,

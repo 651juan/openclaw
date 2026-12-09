@@ -51,6 +51,7 @@ import {
   type GatewaySessionListRow,
   type SessionListRow,
 } from "./sessions-helpers.js";
+import { isPrivateSessionTarget } from "./sessions-private-target.js";
 
 const SessionsListToolSchema = Type.Object({
   user: requesterProfileSchema({ defaultToTurnOwner: true }),
@@ -349,7 +350,9 @@ export function createSessionsListTool(opts?: {
             access.allowed &&
             key !== "unknown" &&
             (key !== "global" || alias === "global") &&
-            (!allowedKinds || allowedKinds.has(kind))
+            (!allowedKinds || allowedKinds.has(kind)) &&
+            (key === effectiveRequesterKey ||
+              !(await isPrivateSessionTarget(cfg, key, resolvedAgentId)))
           ) {
             sessions.push({ entry, agentId: resolvedAgentId, offset: offset + index });
             if (sessions.length === outputLimit) {
