@@ -1,0 +1,71 @@
+name: Private session upgrade proof
+
+on:
+  push:
+    branches: [private-upgrade-proof]
+
+permissions:
+  contents: read
+
+env:
+  BASELINE: "2026.12.24"
+
+jobs:
+  stored-bindings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
+      - name: Give the test package a version above the baseline
+        run: |
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.version="2026.12.25";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          node --import ./scripts/tsx.mjs scripts/sync-plugin-versions.ts
+          git -c user.name=proof -c user.email=proof@example.invalid commit -qam "test: version above the baseline"
+      - name: Published upgrade with stored bindings
+        env:
+          OPENCLAW_UPGRADE_SURVIVOR_PUBLISHED_BASELINE: "1"
+          OPENCLAW_UPGRADE_SURVIVOR_ARTIFACT_DIR: ${{ github.workspace }}/.artifacts/binding-proof
+        run: |
+          mkdir -p "$OPENCLAW_UPGRADE_SURVIVOR_ARTIFACT_DIR"
+          OPENCLAW_UPGRADE_SURVIVOR_BASELINE_SPEC="openclaw@$BASELINE" bash scripts/e2e/upgrade-survivor-docker.sh
+      - name: Load the upgraded bindings, switch /private on and off, load again
+        run: bash scripts/e2e/private-proof/load-bindings.sh .artifacts/binding-proof
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stored-bindings
+          path: |
+            .artifacts/binding-proof/bindings-*.json
+            .artifacts/binding-proof/load*.json
+            .artifacts/binding-proof/summary.json
+
+  rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - run: pnpm build
+      - name: Install the older release
+        run: |
+          mkdir -p "$RUNNER_TEMP/older" && cd "$RUNNER_TEMP/older"
+          npm init -y >/dev/null
+          npm install "openclaw@$BASELINE" --no-fund --no-audit
+      - name: Roll back with and without the documented procedure
+        run: node scripts/e2e/private-proof/rollback.mjs openclaw.mjs "$RUNNER_TEMP/older/node_modules/openclaw/openclaw.mjs" "$RUNNER_TEMP/rollback"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rollback
+          path: ${{ runner.temp }}/rollback/results.json
