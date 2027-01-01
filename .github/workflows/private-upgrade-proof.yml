@@ -83,7 +83,7 @@ jobs:
           - name: without-fix
             expect: "1"
     env:
-      BEFORE: 795488942eddea2c363cf875648642e6a093c02f
+      BEFORE: c348385066843a307e46f1940efdccb0482ea3f9
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -121,7 +121,7 @@ jobs:
           - name: without-fix
             expect: "1"
     env:
-      BEFORE: 795488942eddea2c363cf875648642e6a093c02f
+      BEFORE: c348385066843a307e46f1940efdccb0482ea3f9
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
