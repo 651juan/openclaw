@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  BASELINE: "2026.12.25"
+  BASELINE: "2026.12.26"
 
 jobs:
   stored-bindings:
@@ -26,7 +26,7 @@ jobs:
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
       - name: Give the test package a version above the baseline
         run: |
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.version="2026.12.26";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.version="2026.12.27";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
           node --import ./scripts/tsx.mjs scripts/sync-plugin-versions.ts
           git -c user.name=proof -c user.email=proof@example.invalid commit -qam "test: version above the baseline"
       - name: Published upgrade with stored bindings
