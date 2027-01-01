@@ -3204,7 +3204,14 @@ fi
 if [ "$SCENARIO" = "legacy-operator-state" ]; then
   phase seed-legacy-doctor-repairs node scripts/e2e/lib/upgrade-survivor/legacy-operator-doctor-repairs.mjs seed
 fi
+phase binding-baseline-start start_gateway
+phase binding-baseline-stop stop_gateway
+phase binding-seed node scripts/e2e/lib/upgrade-survivor/binding-proof.mjs seed baseline-seeded
+phase binding-baseline-load start_gateway
+phase binding-baseline-load-stop stop_gateway
+phase binding-baseline-check node scripts/e2e/lib/upgrade-survivor/binding-proof.mjs read baseline-loaded
 phase update-candidate update_candidate_for_install_mode
+phase binding-after-update node scripts/e2e/lib/upgrade-survivor/binding-proof.mjs read candidate-updated
 if [ "$SCENARIO" = "legacy-operator-state" ] && [ "$UPDATE_RESTART_MODE" = "manual" ] && [ "$baseline_version" = "2026.9.2" ]; then
   if [ "$CANDIDATE_KIND" = "tarball" ] && [ -n "${OPENCLAW_DOCKER_E2E_SELECTED_SHA:-}" ]; then
 
@@ -3411,6 +3418,12 @@ if [ "$SCENARIO" = "legacy-operator-state" ]; then
     phase assert-restored-index-rollback node scripts/e2e/lib/upgrade-survivor/legacy-operator-restored-index.mjs rollback "$ARTIFACT_ROOT/backup-rollback.json"
   fi
 fi
+
+phase binding-first-stop stop_gateway
+phase binding-first-load node scripts/e2e/lib/upgrade-survivor/binding-proof.mjs read candidate-load-1
+phase binding-second-start start_gateway
+phase binding-second-stop stop_gateway
+phase binding-second-load node scripts/e2e/lib/upgrade-survivor/binding-proof.mjs read candidate-load-2
 
 run_completed="1"
 echo "Upgrade survivor Docker E2E passed baseline=${baseline_spec} scenario=${SCENARIO} candidate=${candidate_version} updateRestartMode=${UPDATE_RESTART_MODE} idempotence=${idempotence_seconds:-n/a}s startup=${start_seconds}s updateRestart=${update_restart_seconds:-manual}s healthz=${healthz_seconds}s readyz=${readyz_seconds}s status=${status_seconds}s."
