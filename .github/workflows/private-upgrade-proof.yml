@@ -3,6 +3,7 @@ name: Private session upgrade proof
 on:
   push:
     branches: [private-upgrade-proof]
+  workflow_dispatch:
 
 permissions:
   contents: read
