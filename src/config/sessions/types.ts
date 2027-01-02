@@ -577,6 +577,7 @@ export type InternalSessionEntryCore = Omit<SessionEntryCore, "forkSource"> & {
     };
     operatorSource?: QueuedOperatorRecoverySource;
     sourcePolicy?: unknown;
+    route?: DeliveryContext;
     scope?: string;
   };
   operatorSources?: Record<

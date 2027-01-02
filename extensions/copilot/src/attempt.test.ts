@@ -1655,6 +1655,7 @@ describe("runCopilotAttempt", () => {
       ).resolves.toEqual({
         transcriptCommit: "unconfirmed",
         errorMessage: "Copilot steering user write was suppressed",
+        cause: new Error("Copilot steering user write was suppressed"),
       });
 
       turn.resolve(makeAssistantMessageEvent("done"));
