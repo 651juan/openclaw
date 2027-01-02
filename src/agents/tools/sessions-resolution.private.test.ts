@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { resolveSessionStorePathCore } from "../../config/sessions/paths.js";
 import { upsertSessionEntryCore } from "../../config/sessions/session-accessor.js";
+import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { resolveVisibleSessionReference } from "./sessions-resolution.js";
 
@@ -26,10 +27,11 @@ function resolveFrom(
   requesterSessionKey: string,
   key: string,
   action: "history" | "send" | "status",
+  cfg: OpenClawConfig = {},
 ) {
   return resolveVisibleSessionReference({
     action,
-    cfg: {},
+    cfg,
     resolvedSession: {
       ok: true,
       key,
@@ -57,10 +59,12 @@ it.each(["history", "send", "status"] as const)(
         ["agent:main:main", "agent:main:subagent:sealed-child"],
         ["agent:main:private:other", "agent:main:private:sealed"],
       ]) {
-        await expect(resolveFrom(requester!, target!, action)).resolves.toMatchObject({
-          ok: false,
-          status: "forbidden",
-        });
+        for (const cfg of [{}, { session: { store: "moved/{agentId}/sessions.json" } }]) {
+          await expect(resolveFrom(requester!, target!, action, cfg)).resolves.toMatchObject({
+            ok: false,
+            status: "forbidden",
+          });
+        }
       }
     });
   },

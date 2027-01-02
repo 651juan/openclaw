@@ -54,6 +54,7 @@ async function withInventory(
     render: (includeLastMessage?: boolean) => Promise<{ sessions: SessionListRow[] }>;
     readSessionIds: () => string[];
   }) => Promise<void>,
+  session?: OpenClawConfig["session"],
 ) {
   await withOpenClawTestState({ scenario: "minimal" }, async () => {
     const owner = ensureProfileForEmail("inventory-title-owner@example.test");
@@ -70,6 +71,7 @@ async function withInventory(
           }
         : {}),
       agents: { entries: { main: {}, other: {} } },
+      ...(session ? { session } : {}),
       gateway: {
         roles: {
           default: "reader",
@@ -296,35 +298,42 @@ test("reads historical unconfigured agent previews from their physical store own
   );
 });
 
-test("reads retired native agent history without its private sessions", async () => {
-  await withInventory(
-    [
-      { row: {}, transcript: true },
-      {
-        row: {
-          key: "agent:retired:subagent:12345678-0aaa-4000-8000-000000000009",
-          agentId: "retired",
+test.each([
+  ["the configured store", undefined],
+  ["the default store after session.store changed", { store: "moved/{agentId}/sessions.json" }],
+])(
+  "reads retired native agent history without its private sessions from %s",
+  async (_, session) => {
+    await withInventory(
+      [
+        { row: {}, transcript: true },
+        {
+          row: {
+            key: "agent:retired:subagent:12345678-0aaa-4000-8000-000000000009",
+            agentId: "retired",
+          },
+          retired: true,
+          transcript: true,
         },
-        retired: true,
-        transcript: true,
+        {
+          row: { key: "agent:retired:private:sealed", agentId: "retired" },
+          retired: true,
+          privateSession: true,
+          transcript: true,
+        },
+      ],
+      async ({ render }) => {
+        const result = await render(true);
+        expect(result.sessions.map((row) => row.key)).toEqual([
+          "agent:main:dashboard:inventory-0",
+          "agent:retired:subagent:12345678-0aaa-4000-8000-000000000009",
+        ]);
+        expect(result.sessions[1]?.lastMessagePreview).toBe("Preview 1.");
+        expect(JSON.stringify(result.sessions[1]?.messages)).toContain("Preview 1.");
+        expect(result.sessions[0]?.lastMessagePreview).toBe("Preview 0.");
+        expect(JSON.stringify(result.sessions[0]?.messages)).toContain("Preview 0.");
       },
-      {
-        row: { key: "agent:retired:private:sealed", agentId: "retired" },
-        retired: true,
-        privateSession: true,
-        transcript: true,
-      },
-    ],
-    async ({ render }) => {
-      const result = await render(true);
-      expect(result.sessions.map((row) => row.key)).toEqual([
-        "agent:main:dashboard:inventory-0",
-        "agent:retired:subagent:12345678-0aaa-4000-8000-000000000009",
-      ]);
-      expect(result.sessions[1]?.lastMessagePreview).toBe("Preview 1.");
-      expect(JSON.stringify(result.sessions[1]?.messages)).toContain("Preview 1.");
-      expect(result.sessions[0]?.lastMessagePreview).toBe("Preview 0.");
-      expect(JSON.stringify(result.sessions[0]?.messages)).toContain("Preview 0.");
-    },
-  );
-});
+      session,
+    );
+  },
+);
