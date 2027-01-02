@@ -1,0 +1,268 @@
+name: Private session upgrade proof
+
+on:
+  push:
+    branches: [private-upgrade-proof]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BASELINE: "2026.12.27"
+
+jobs:
+  stored-bindings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc && df -h /
+      - name: Give the test package a version above the baseline
+        run: |
+          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json","utf8"));p.version="2026.12.28";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
+          node --import ./scripts/tsx.mjs scripts/sync-plugin-versions.ts
+          git -c user.name=proof -c user.email=proof@example.invalid commit -qam "test: version above the baseline"
+      - name: Published upgrade with stored bindings
+        env:
+          OPENCLAW_UPGRADE_SURVIVOR_PUBLISHED_BASELINE: "1"
+          OPENCLAW_UPGRADE_SURVIVOR_ARTIFACT_DIR: ${{ github.workspace }}/.artifacts/binding-proof
+        run: |
+          mkdir -p "$OPENCLAW_UPGRADE_SURVIVOR_ARTIFACT_DIR"
+          OPENCLAW_UPGRADE_SURVIVOR_BASELINE_SPEC="openclaw@$BASELINE" bash scripts/e2e/upgrade-survivor-docker.sh
+      - name: Load the upgraded bindings, switch /private on and off, load again
+        run: bash scripts/e2e/private-proof/load-bindings.sh .artifacts/binding-proof
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stored-bindings
+          path: |
+            .artifacts/binding-proof/bindings-*.json
+            .artifacts/binding-proof/load*.json
+            .artifacts/binding-proof/summary.json
+
+  rollback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - run: pnpm build
+      - name: Install the older release
+        run: |
+          mkdir -p "$RUNNER_TEMP/older" && cd "$RUNNER_TEMP/older"
+          npm init -y >/dev/null
+          npm install "openclaw@$BASELINE" --no-fund --no-audit
+      - name: Roll back unprepared, still in private mode, and with the documented steps
+        run: node scripts/e2e/private-proof/rollback.mjs openclaw.mjs "$RUNNER_TEMP/older/node_modules/openclaw/openclaw.mjs" "$RUNNER_TEMP/rollback"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rollback
+          path: ${{ runner.temp }}/rollback/results.json
+
+  discord-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: with-fix
+            expect: "0"
+          - name: without-fix
+            expect: "1"
+    env:
+      BEFORE: c348385066843a307e46f1940efdccb0482ea3f9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Put the earlier Discord command files back
+        if: matrix.name == 'without-fix'
+        run: |
+          git fetch --depth=1 origin "$BEFORE"
+          git checkout "$BEFORE" -- extensions/discord/src/monitor/native-command.ts extensions/discord/src/monitor/native-command-auth.ts extensions/discord/src/monitor/native-command-model-picker-ui.ts extensions/discord/src/monitor/native-command-route.ts
+      - run: pnpm build
+      - name: Native /private in a Discord DM, before and after Gateway restarts
+        run: |
+          code=0
+          node scripts/e2e/private-proof/discord-native.mjs openclaw.mjs "$RUNNER_TEMP/discord" || code=$?
+          test "$code" = "${{ matrix.expect }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: discord-native-${{ matrix.name }}
+          path: ${{ runner.temp }}/discord/results.json
+          if-no-files-found: ignore
+
+  slack-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: with-fix
+            expect: "0"
+          - name: without-fix
+            expect: "1"
+    env:
+      BEFORE: c348385066843a307e46f1940efdccb0482ea3f9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Put the earlier Slack command file back
+        if: matrix.name == 'without-fix'
+        run: |
+          git fetch --depth=1 origin "$BEFORE"
+          git checkout "$BEFORE" -- extensions/slack/src/monitor/slash.ts
+      - run: pnpm build
+      - name: Native /private in a Slack DM, before and after Gateway restarts
+        run: |
+          code=0
+          node scripts/e2e/private-proof/slack-native.mjs openclaw.mjs "$RUNNER_TEMP/slack" || code=$?
+          test "$code" = "${{ matrix.expect }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: slack-native-${{ matrix.name }}
+          path: ${{ runner.temp }}/slack/results.json
+          if-no-files-found: ignore
+
+  discord-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: with-fix
+            expect: "0"
+          - name: without-fix
+            expect: "1"
+            before: d7eca8ee603d448c679f305a82677070cd05c7e5
+          - name: without-recovery
+            expect: "1"
+            before: ca5a1136fb836db1ce92d153cc9ad522f78f38b2
+    env:
+      BEFORE: ${{ matrix.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Put the earlier binding files back
+        if: matrix.before
+        run: |
+          git fetch --depth=1 origin "$BEFORE"
+          git checkout "$BEFORE" -- 'extensions/discord/src/monitor/thread-bindings*' extensions/telegram/src/thread-bindings.ts extensions/telegram/src/thread-bindings-persistence.ts extensions/telegram/src/thread-bindings-store.ts 'src/infra/outbound/*binding*' src/auto-reply/reply/commands-private.ts
+      - run: pnpm build
+      - name: Native /private in a Discord DM while storage refuses a switch, cannot confirm it, or cannot be read at startup
+        run: |
+          code=0
+          node scripts/e2e/private-proof/discord-storage.mjs openclaw.mjs "$RUNNER_TEMP/discord" || code=$?
+          test "$code" = "${{ matrix.expect }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: discord-storage-${{ matrix.name }}
+          path: ${{ runner.temp }}/discord/results.json
+          if-no-files-found: ignore
+
+  telegram-startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: with-fix
+            expect: "0"
+          - name: without-fix
+            expect: "1"
+            before: d7eca8ee603d448c679f305a82677070cd05c7e5
+    env:
+      BEFORE: ${{ matrix.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Put the earlier binding files back
+        if: matrix.before
+        run: |
+          git fetch --depth=1 origin "$BEFORE"
+          git checkout "$BEFORE" -- 'extensions/discord/src/monitor/thread-bindings*' extensions/telegram/src/thread-bindings.ts extensions/telegram/src/thread-bindings-persistence.ts extensions/telegram/src/thread-bindings-store.ts 'src/infra/outbound/*binding*' src/auto-reply/reply/commands-private.ts
+      - run: pnpm build
+      - name: Private Telegram DM after a failed read of the saved routes at startup
+        run: |
+          code=0
+          node scripts/e2e/private-proof/telegram-startup.mjs openclaw.mjs "$RUNNER_TEMP/telegram" || code=$?
+          test "$code" = "${{ matrix.expect }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: telegram-startup-${{ matrix.name }}
+          path: ${{ runner.temp }}/telegram/results.json
+          if-no-files-found: ignore
+
+  telegram-routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: with-fix
+            expect: "0"
+          - name: without-fix
+            expect: "1"
+            before: 4abafa04efcddd4d868660461f817c53d2371d67
+    env:
+      BEFORE: ${{ matrix.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-env
+        with:
+          install-bun: "false"
+      - name: Put the earlier binding files back
+        if: matrix.before
+        run: |
+          git fetch --depth=1 origin "$BEFORE"
+          git checkout "$BEFORE" -- extensions/telegram/src/thread-bindings.ts extensions/telegram/src/thread-bindings-persistence.ts extensions/telegram/src/thread-bindings-store.ts src/auto-reply/reply/commands-session.ts
+      - run: pnpm build
+      - name: Private Telegram DM when an expiry change is refused and when the route store is full
+        run: |
+          code=0
+          node scripts/e2e/private-proof/telegram-routes.mjs openclaw.mjs "$RUNNER_TEMP/routes" || code=$?
+          test "$code" = "${{ matrix.expect }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: telegram-routes-${{ matrix.name }}
+          path: ${{ runner.temp }}/routes/results.json
+          if-no-files-found: ignore
