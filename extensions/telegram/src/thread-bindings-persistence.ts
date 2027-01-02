@@ -5,18 +5,16 @@ import type { TelegramRuntime } from "./runtime.types.js";
 import {
   resolveStoredBindingKey,
   sanitizeStoredBinding,
-  TELEGRAM_THREAD_BINDINGS_NAMESPACE,
-  TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
+  TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
   type TelegramThreadBindingRecord,
 } from "./thread-bindings-store.js";
 
 type TelegramThreadBindingStore = PluginStateKeyedStore<TelegramThreadBindingRecord, 2>;
 
 function openThreadBindingStore(runtime: TelegramRuntime): TelegramThreadBindingStore {
-  return runtime.state.openKeyedStoreV2<TelegramThreadBindingRecord>({
-    namespace: TELEGRAM_THREAD_BINDINGS_NAMESPACE,
-    maxEntries: TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-  });
+  return runtime.state.openKeyedStoreV2<TelegramThreadBindingRecord>(
+    TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
+  );
 }
 
 export async function loadBindingsFromStore(
@@ -105,10 +103,9 @@ export function updateStoredBindingSync(params: {
   }
   let observed: TelegramThreadBindingRecord | null | undefined;
   try {
-    const store = params.runtime.state.openSyncKeyedStore<TelegramThreadBindingRecord>({
-      namespace: TELEGRAM_THREAD_BINDINGS_NAMESPACE,
-      maxEntries: TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-    });
+    const store = params.runtime.state.openSyncKeyedStore<TelegramThreadBindingRecord>(
+      TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
+    );
     if (!store.update) {
       throw new Error("Synchronous binding compatibility requires atomic plugin-state updates");
     }

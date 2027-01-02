@@ -36,7 +36,7 @@ import { recordTelegramPollRegistryEntry } from "./poll-registry.js";
 import { getTelegramRuntime, setTelegramRuntime } from "./runtime.js";
 import {
   resolveStoredBindingKey,
-  TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
+  TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
   TELEGRAM_THREAD_BINDINGS_NAMESPACE,
   type TelegramThreadBindingRecord,
 } from "./thread-bindings-store.js";
@@ -329,10 +329,10 @@ describe("registered native command routing through the message pipeline", () =>
           targetKind: "subagent",
           targetSessionKey: sessionKey,
         });
-        const store = createPluginStateKeyedStoreForTests<TelegramThreadBindingRecord>("telegram", {
-          namespace: TELEGRAM_THREAD_BINDINGS_NAMESPACE,
-          maxEntries: TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-        });
+        const store = createPluginStateKeyedStoreForTests<TelegramThreadBindingRecord>(
+          "telegram",
+          TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
+        );
         const key = resolveStoredBindingKey(conversation);
         const initial = await store.lookup(key);
         if (!initial) {

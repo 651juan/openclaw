@@ -229,7 +229,7 @@ async function initializeThreadBindingManager(
           runtime,
           targetSessionKey,
           update,
-          mutationOptions: { reason: "session-lifecycle-update" },
+          mutationOptions: { reason: "session-lifecycle-update", throwOnError: true },
         }),
       ),
     updateConversationSync: (conversationIdRaw, update) => {

@@ -101,6 +101,10 @@ When you build a binding record:
 - When `requireDurable` is true, try to save even after an earlier failure, and reject a `bind` or
   `unbind` you can't save. Don't keep it in memory. Without `capabilities.durable`, OpenClaw rejects
   the call before it reaches your adapter.
+- With `capabilities.durable`, also reject a `setIdleTimeoutBySessionKeyAsync` or
+  `setMaxAgeBySessionKeyAsync` change you can't save, and never delete a saved binding to make room
+  for a new one. Open your store with `overflowPolicy: "reject-new"` so a full store refuses the new
+  binding.
 - Keep `metadata.agentId` for agent-owned targets with an unscoped session key such as `global`.
 
 ## Native conversation forks

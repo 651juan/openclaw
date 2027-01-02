@@ -559,6 +559,7 @@ it.each(["before-delete", "after-commit"] as const)(
     const persisted = open<ThreadBindingRecord>({
       namespace: "thread-bindings",
       maxEntries: 10_000,
+      overflowPolicy: "reject-new",
     });
     const orphanKey = "zz-orphan";
     if (phase === "after-commit") {

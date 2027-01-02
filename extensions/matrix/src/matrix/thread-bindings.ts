@@ -52,6 +52,7 @@ function createThreadBindingStore(params: {
     {
       namespace: THREAD_BINDINGS_NAMESPACE,
       maxEntries: THREAD_BINDINGS_MAX_ENTRIES,
+      overflowPolicy: "reject-new",
       env: resolveMatrixSqliteStateEnv(params),
     },
     params.assertCurrent ? { assertCurrent: params.assertCurrent } : undefined,
@@ -390,7 +391,14 @@ export async function createMatrixThreadBindingManager(params: {
         await claimCurrentTokenStorageState({ rootDir: sqliteStateDir });
         return committed;
       });
-    persistQueue = operation.then(() => {});
+    persistQueue = operation.then(
+      () => {},
+      (error: unknown) => {
+        if (stopping) {
+          throw error;
+        }
+      },
+    );
     void persistQueue.catch(() => {});
     return operation;
   };

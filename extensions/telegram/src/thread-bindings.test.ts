@@ -4,7 +4,11 @@ import {
 } from "openclaw/plugin-sdk/acp-runtime";
 import { getSessionBindingService } from "openclaw/plugin-sdk/conversation-runtime";
 import { createDeferred } from "openclaw/plugin-sdk/extension-shared";
-import { openOpenClawStateDatabase } from "openclaw/plugin-sdk/plugin-state-test-runtime";
+import {
+  createPluginStateKeyedStoreV2ForTests,
+  openOpenClawStateDatabase,
+  resetPluginStateStoreForTests,
+} from "openclaw/plugin-sdk/plugin-state-test-runtime";
 import {
   hasSqliteWorkerOutcomeUnknown,
   SqliteWorkerError,
@@ -20,6 +24,7 @@ vi.mock("./send-runtime.js", () => ({
   loadTelegramSendModule: async () => ({ createForumTopicTelegram: createForumTopicMock }),
 }));
 
+import { getTelegramRuntime } from "./runtime.js";
 import {
   acpHost,
   TELEGRAM_THREAD_BINDINGS_TEST_CFG,
@@ -365,6 +370,62 @@ describe("telegram thread bindings", () => {
     expect(await storedBindings()).toEqual(rows);
   });
 
+  it.each([
+    { field: "idleTimeoutMs", change: setIdleTimeout },
+    { field: "maxAgeMs", change: setMaxAge },
+  ] as const)("keeps the saved $field when a change can't be saved", async ({ field, change }) => {
+    const accountId = "refused-expiry";
+    const manager = await createManager({ accountId });
+    const targetSessionKey = "agent:main:private:dm";
+    const lifetime = { idleTimeoutMs: 60_000, maxAgeMs: 60_000 };
+    await bind(accountId, targetSessionKey, { targetKind: "session", lifetime });
+    const off = { accountId, targetSessionKey, idleTimeoutMs: 0, maxAgeMs: 0 };
+    vi.spyOn(fixture.store, "register").mockRejectedValueOnce(new Error("store refused"));
+    await expect(change(off)).rejects.toThrow("store refused");
+    expect(manager.listBindings()).toMatchObject([lifetime]);
+    expect(await storedBindings()).toMatchObject([lifetime]);
+    await change(off);
+    expect(manager.listBindings()).toMatchObject([{ ...lifetime, [field]: 0 }]);
+    expect(await storedBindings()).toMatchObject([{ ...lifetime, [field]: 0 }]);
+  });
+
+  it("keeps every saved route and refuses a new one when the store is full", async () => {
+    resetPluginStateStoreForTests();
+    getTelegramRuntime().state.openKeyedStoreV2 = (options) =>
+      createPluginStateKeyedStoreV2ForTests(
+        "telegram",
+        { namespace: options.namespace, overflowPolicy: options.overflowPolicy, maxEntries: 2 },
+        { assertCurrent() {} },
+      );
+    const accountId = "full";
+    const manager = await createManager({ accountId });
+    const bindDm = (conversationId: string, targetSessionKey: string, requireDurable = false) =>
+      bind(accountId, targetSessionKey, {
+        targetKind: "session",
+        conversation: conversationFor(accountId, conversationId),
+        lifetime: { idleTimeoutMs: 0, maxAgeMs: 0 },
+        requireDurable,
+      });
+    await bindDm("first", "agent:main:private:first", true);
+    const second = await bindDm("second", "agent:main:second");
+    for (const requireDurable of [false, true]) {
+      await expect(bindDm("third", "agent:main:third", requireDurable)).rejects.toThrow("limit");
+    }
+    await bindDm("second", "agent:main:changed");
+    await manager.stop();
+    const reloaded = await createManager({ accountId });
+    expect(reloaded.listBindings()).toMatchObject([
+      { targetSessionKey: "agent:main:private:first" },
+      { targetSessionKey: "agent:main:changed" },
+    ]);
+    await getSessionBindingService().unbind({
+      bindingId: second.bindingId,
+      scope: second.conversation,
+      reason: "manual",
+    });
+    await expect(bindDm("third", "agent:main:third")).resolves.toBeDefined();
+  });
+
   it("reports an unconfirmed removal as unconfirmed when the caller also loses access", async () => {
     const manager = await createManager({ accountId: "unconfirmed" });
     const bound = await bind(manager.accountId, "agent:main:subagent:unconfirmed");
@@ -472,7 +533,6 @@ describe("telegram thread bindings", () => {
     const targetSessionKey = "agent:main:subagent:legacy-lifecycle";
     const target = { accountId: manager.accountId, targetSessionKey };
     const bound = await bind(manager.accountId, targetSessionKey);
-    vi.spyOn(fixture.store, "register").mockRejectedValueOnce(new Error("temporary write failure"));
     await setIdleTimeout({ ...target, idleTimeoutMs: 321 });
     getSessionBindingService().touch(bound.bindingId, 42, bound.conversation);
     expect(await storedBindings()).toMatchObject([{ idleTimeoutMs: 321, lastActivityAt: 42 }]);

@@ -25,8 +25,7 @@ import {
   resetTelegramSentMessageCacheForTest,
 } from "./runtime.test-support.js";
 import {
-  TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-  TELEGRAM_THREAD_BINDINGS_NAMESPACE,
+  TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
   type TelegramThreadBindingRecord,
 } from "./thread-bindings-store.js";
 import { getTelegramThreadBindingManager } from "./thread-bindings.js";
@@ -99,10 +98,10 @@ async function createBot(scope: "channel" | "account" | "enabled", botToken = to
 }
 
 function storedBindings() {
-  return createPluginStateSyncKeyedStoreForTests<TelegramThreadBindingRecord>("telegram", {
-    namespace: TELEGRAM_THREAD_BINDINGS_NAMESPACE,
-    maxEntries: TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-  }).entries();
+  return createPluginStateSyncKeyedStoreForTests<TelegramThreadBindingRecord>(
+    "telegram",
+    TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
+  ).entries();
 }
 
 async function expectAvailableEmptyOwner() {

@@ -18,7 +18,11 @@ import { createThreadBindingManager } from "./thread-bindings.manager.js";
 import { resetThreadBindingsForTests } from "./thread-bindings.test-support.js";
 import type { ThreadBindingRecord } from "./thread-bindings.types.js";
 
-const storeOptions = { namespace: "thread-bindings", maxEntries: 10_000 };
+const storeOptions = {
+  namespace: "thread-bindings",
+  maxEntries: 10_000,
+  overflowPolicy: "reject-new",
+} as const;
 vi.mock("../runtime.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../runtime.js")>();
   const runtime = {

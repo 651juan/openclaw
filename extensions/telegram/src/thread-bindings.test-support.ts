@@ -8,8 +8,7 @@ import { setTelegramRuntime } from "./runtime.js";
 import { clearTelegramRuntimeForTest } from "./runtime.test-support.js";
 import type { TelegramRuntime } from "./runtime.types.js";
 import {
-  TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-  TELEGRAM_THREAD_BINDINGS_NAMESPACE,
+  TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
   type TelegramThreadBindingRecord,
 } from "./thread-bindings-store.js";
 import { createTelegramThreadBindingManager } from "./thread-bindings.js";
@@ -76,10 +75,7 @@ export function useTelegramThreadBindingsFixture() {
     installStore(
       stateRuntime.createPluginStateKeyedStoreV2ForTests(
         "telegram",
-        {
-          namespace: TELEGRAM_THREAD_BINDINGS_NAMESPACE,
-          maxEntries: TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES,
-        },
+        TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS,
         { assertCurrent() {} },
       ),
     );

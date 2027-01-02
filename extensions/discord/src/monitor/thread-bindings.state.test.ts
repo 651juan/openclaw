@@ -81,7 +81,8 @@ const replacementTarget = {
   webhookToken: "synthetic-token",
 } satisfies Parameters<ThreadBindingManager["bindTarget"]>[0];
 
-const storeOptions = { namespace: "thread-bindings", maxEntries: 10_000 };
+const policy = { overflowPolicy: "reject-new" } as const;
+const storeOptions = { namespace: "thread-bindings", maxEntries: 10_000, ...policy };
 const bindingScope = { channel: "discord", accountId: "work" };
 const nativeStore = (options: OpenKeyedStoreOptions = storeOptions) =>
   createPluginStateSyncKeyedStoreForTests<ThreadBindingRecord>("discord", options);
@@ -295,8 +296,17 @@ it.each(["bindingId", "targetSessionKey"] as const)(
   },
 );
 
-describe("when the caller requires a saved binding", () => {
-  const dm = { threadId: "user:1", channelId: "user:1", targetKind: "session" } as const;
+describe("when a change must be saved", () => {
+  const dm = {
+    threadId: "user:1",
+    channelId: "user:1",
+    targetKind: "session",
+    boundAt: Date.now(),
+    lastActivityAt: Date.now(),
+    idleTimeoutMs: 3_600_000,
+    maxAgeMs: 3_600_000,
+  } as const;
+  const target = { targetSessionKey: "agent:main:focus", accountId: "work" };
   const conversation = { ...bindingScope, conversationId: dm.threadId };
   const change = {
     bind: () =>
@@ -321,15 +331,42 @@ describe("when the caller requires a saved binding", () => {
         reason: "manual",
         requireDurable: true,
       }),
+    idle: () =>
+      discordPlugin.conversationBindings!.setIdleTimeoutBySessionKeyAsync!({
+        ...target,
+        idleTimeoutMs: 0,
+      }),
+    maxAge: () =>
+      discordPlugin.conversationBindings!.setMaxAgeBySessionKeyAsync!({ ...target, maxAgeMs: 0 }),
+  };
+  const operations = ["bind", "unbindId", "unbindSession", "idle", "maxAge"] as const;
+  const saves = {
+    bind: { targetSessionKey: "agent:main:private:new" },
+    idle: { targetSessionKey: target.targetSessionKey, idleTimeoutMs: 0, maxAgeMs: dm.maxAgeMs },
+    maxAge: {
+      targetSessionKey: target.targetSessionKey,
+      idleTimeoutMs: dm.idleTimeoutMs,
+      maxAgeMs: 0,
+    },
+  };
+  const expectSaved = (
+    operation: (typeof operations)[number],
+    bindings: Array<ThreadBindingRecord | undefined>,
+  ) => {
+    if (operation === "unbindId" || operation === "unbindSession") {
+      expect(bindings).toEqual([undefined, undefined]);
+    } else {
+      expect(bindings).toMatchObject([saves[operation], saves[operation]]);
+    }
   };
 
-  it.each(["bind", "unbindId", "unbindSession"] as const)(
+  it.each(operations)(
     "changes nothing on %s while the store refuses or cannot confirm it, then saves the retry",
     async (operation) => {
       const saved = persistedBinding("agent:main:focus", dm);
       const rows = installCanonicalRows([saved]);
       const manager = await persistentManager();
-      const write = operation === "bind" ? stores.register : stores.delete;
+      const write = operation.startsWith("unbind") ? stores.delete : stores.register;
       const unchanged = () =>
         expect([rows.get(saved.key), manager.getByThreadId(dm.threadId)]).toEqual([
           saved.value,
@@ -344,15 +381,11 @@ describe("when the caller requires a saved binding", () => {
       unchanged();
 
       await change[operation]();
-      const target = operation === "bind" ? "agent:main:private:new" : undefined;
-      expect([
-        rows.get(saved.key)?.targetSessionKey,
-        manager.getByThreadId(dm.threadId)?.targetSessionKey,
-      ]).toEqual([target, target]);
+      expectSaved(operation, [rows.get(saved.key), manager.getByThreadId(dm.threadId)]);
     },
   );
 
-  it.each(["bind", "unbindId", "unbindSession"] as const)(
+  it.each(operations)(
     "saves %s and later changes once the store recovers from an earlier failure",
     async (operation) => {
       const saved = persistedBinding("agent:main:focus", dm);
@@ -363,7 +396,7 @@ describe("when the caller requires a saved binding", () => {
       await manager.touchThread({ threadId: "thread-2", at: 200 });
       expect(rows.get(other.key)).toEqual(other.value);
 
-      const write = operation === "bind" ? stores.register : stores.delete;
+      const write = operation.startsWith("unbind") ? stores.delete : stores.register;
       write.mockRejectedValueOnce(new Error("still refused"));
       await expect(change[operation]()).rejects.toThrow("still refused");
       expect([rows.get(saved.key), manager.getByThreadId(dm.threadId)]).toEqual([
@@ -372,15 +405,77 @@ describe("when the caller requires a saved binding", () => {
       ]);
 
       await change[operation]();
-      const target = operation === "bind" ? "agent:main:private:new" : undefined;
-      expect([
-        rows.get(saved.key)?.targetSessionKey,
-        manager.getByThreadId(dm.threadId)?.targetSessionKey,
-      ]).toEqual([target, target]);
+      expectSaved(operation, [rows.get(saved.key), manager.getByThreadId(dm.threadId)]);
       await manager.bindTarget({ ...replacementTarget, threadId: "thread-2" });
       expect(rows.get(other.key)?.targetSessionKey).toBe(replacementTarget.targetSessionKey);
     },
   );
+
+  it("keeps every saved route and refuses a new one when the store is full", async () => {
+    await withOpenClawTestState({ label: "discord-binding-full" }, async () => {
+      let refuseDelete = false;
+      stores.openKeyedStoreV2.mockImplementation((options) => {
+        const store = createPluginStateKeyedStoreV2ForTests<ThreadBindingRecord>(
+          "discord",
+          { ...options, maxEntries: 2 },
+          { assertCurrent() {} },
+        );
+        return {
+          ...store,
+          delete: async (...args) => {
+            if (refuseDelete) {
+              refuseDelete = false;
+              throw new Error("store refused");
+            }
+            return await store.delete(...args);
+          },
+        };
+      });
+      const bindDm = (conversationId: string, targetSessionKey: string, requireDurable = false) =>
+        getSessionBindingService().bind({
+          targetSessionKey,
+          targetKind: "session",
+          placement: "current",
+          conversation: { ...bindingScope, conversationId },
+          lifetime: { idleTimeoutMs: 0, maxAgeMs: 0 },
+          requireDurable,
+        });
+      const savedTargets = async () => {
+        const entries = await stores
+          .openKeyedStoreV2({ namespace: "thread-bindings", maxEntries: 2, ...policy })
+          .entries();
+        return entries.map(({ value }) => value.targetSessionKey).toSorted();
+      };
+      try {
+        const manager = await persistentManager();
+        await bindDm("user:1", "agent:main:private:first", true);
+        const second = await bindDm("user:2", "agent:main:second");
+        for (const requireDurable of [false, true]) {
+          await expect(bindDm("user:3", "agent:main:third", requireDurable)).rejects.toThrow(
+            "limit",
+          );
+          expect(manager.getByThreadId("user:3")).toBeUndefined();
+        }
+        await bindDm("user:2", "agent:main:changed");
+        expect(await savedTargets()).toEqual(["agent:main:changed", "agent:main:private:first"]);
+
+        refuseDelete = true;
+        await getSessionBindingService().unbind({
+          bindingId: second.bindingId,
+          scope: bindingScope,
+          reason: "manual",
+        });
+        await bindDm("user:3", "agent:main:private:third", true);
+        expect(await savedTargets()).toEqual([
+          "agent:main:private:first",
+          "agent:main:private:third",
+        ]);
+      } finally {
+        await resetThreadBindingsForTests();
+        resetPluginStateStoreForTests();
+      }
+    });
+  });
 });
 
 it.each([0, 1])(

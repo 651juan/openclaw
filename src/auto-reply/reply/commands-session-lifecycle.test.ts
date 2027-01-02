@@ -415,6 +415,20 @@ describe("/session conversation bindings", () => {
   );
 
   it.each([
+    ["idle", hoisted.setThreadIdle],
+    ["max-age", hoisted.setThreadMaxAge],
+  ])("says a private DM may keep its deadline when %s can't be saved", async (action, set) => {
+    const binding = threadBinding();
+    binding.metadata = { ...binding.metadata, privateReturnSessionKey: "agent:main:dm" };
+    hoisted.resolveBinding.mockReturnValue(binding);
+    set.mockImplementationOnce(() => {
+      throw new Error("store refused");
+    });
+    const result = await handleSessionCommand(threadParams(`/session ${action} off`), true);
+    expect(result?.reply?.text).toContain("The earlier setting and its deadline may still apply");
+  });
+
+  it.each([
     ["active", now, 2 * hour],
     ["out-of-range activity", 8_700_000_000_000_000, 2 * hour],
     ["overflowed timeout", now, Number.MAX_SAFE_INTEGER],

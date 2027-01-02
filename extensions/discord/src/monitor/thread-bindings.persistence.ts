@@ -64,6 +64,10 @@ export function drainThreadBindingMutations(): Promise<void> {
   return THREAD_BINDINGS_STATE.mutationTail;
 }
 
+function isStoreFull(error: unknown): boolean {
+  return asOptionalObjectRecord(error)?.code === "PLUGIN_STATE_LIMIT_EXCEEDED";
+}
+
 export async function commitBindingRecord(params: {
   bindingKey: string;
   previous: ThreadBindingRecord | undefined;
@@ -104,12 +108,6 @@ export async function commitBindingRecord(params: {
     }
     try {
       const store = openThreadBindingsStoreAsync();
-      for (const [key, record] of records) {
-        assertCurrent();
-        await store.register(key, stripUndefinedFields(record), { assertCurrent });
-        committedWrites += 1;
-        targetCommitted ||= key === params.bindingKey;
-      }
       assertCurrent();
       const entries = await store.entries();
       assertCurrent();
@@ -119,6 +117,12 @@ export async function commitBindingRecord(params: {
           committedWrites += 1;
           targetCommitted ||= entry.key === params.bindingKey;
         }
+      }
+      for (const [key, record] of records) {
+        assertCurrent();
+        await store.register(key, stripUndefinedFields(record), { assertCurrent });
+        committedWrites += 1;
+        targetCommitted ||= key === params.bindingKey;
       }
       if (!params.next) {
         targetCommitted = true;
@@ -153,7 +157,10 @@ export async function commitBindingRecord(params: {
             { cause: error },
           );
         }
-      } else if (params.requireDurable && !targetCommitted) {
+      } else if (
+        !targetCommitted &&
+        (params.requireDurable || (!params.previous && isStoreFull(error)))
+      ) {
         throw error;
       } else {
         THREAD_BINDINGS_STATE.persistenceAvailable = false;

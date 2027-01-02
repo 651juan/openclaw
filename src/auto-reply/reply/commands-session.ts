@@ -411,20 +411,33 @@ export const handleSessionCommand: CommandHandler = defineAuthorizedTextCommand(
       return sessionCommandReply(SESSION_COMMAND_USAGE);
     }
 
-    const updatedBindings =
-      action === SESSION_ACTION_IDLE
+    const target = {
+      channelId: bindingContext.channel,
+      targetSessionKey: activeBinding.targetSessionKey,
+      accountId: bindingContext.accountId,
+    };
+    let updatedBindings: Awaited<
+      ReturnType<typeof setChannelConversationBindingIdleTimeoutBySessionKeyAsync>
+    >;
+    try {
+      updatedBindings = isIdle
         ? await setChannelConversationBindingIdleTimeoutBySessionKeyAsync({
-            channelId: bindingContext.channel,
-            targetSessionKey: activeBinding.targetSessionKey,
-            accountId: bindingContext.accountId,
+            ...target,
             idleTimeoutMs: durationMs,
           })
         : await setChannelConversationBindingMaxAgeBySessionKeyAsync({
-            channelId: bindingContext.channel,
-            targetSessionKey: activeBinding.targetSessionKey,
-            accountId: bindingContext.accountId,
+            ...target,
             maxAgeMs: durationMs,
           });
+    } catch (error) {
+      if (!isPrivateDmRoute(activeBinding)) {
+        throw error;
+      }
+      logVerbose(`failed to save private session expiry: ${String(error)}`);
+      return sessionCommandReply(
+        `⚠️ OpenClaw couldn’t save the new ${settingLabel.toLowerCase()} for this private session. The earlier setting and its deadline may still apply. Check with /session ${action}, then try again.`,
+      );
+    }
     if (updatedBindings.length === 0) {
       return sessionCommandReply(
         `⚠️ Failed to update ${settingLabel.toLowerCase()} for the current binding.`,

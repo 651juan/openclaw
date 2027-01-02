@@ -70,8 +70,11 @@ export const REUSABLE_WEBHOOKS_BY_ACCOUNT_CHANNEL =
   THREAD_BINDINGS_STATE.reusableWebhooksByAccountChannel;
 export const PERSIST_BY_ACCOUNT_ID = THREAD_BINDINGS_STATE.persistByAccountId;
 export const THREAD_BINDING_TOUCH_PERSIST_MIN_INTERVAL_MS = 15_000;
-const THREAD_BINDINGS_NAMESPACE = "thread-bindings";
-const THREAD_BINDINGS_MAX_ENTRIES = 10_000;
+const THREAD_BINDINGS_STORE_OPTIONS = {
+  namespace: "thread-bindings",
+  maxEntries: 10_000,
+  overflowPolicy: "reject-new",
+} as const;
 
 export function rememberThreadBindingToken(params: { accountId?: string; token?: string }) {
   const normalizedAccountId = normalizeAccountId(params.accountId);
@@ -99,17 +102,15 @@ export function getThreadBindingsRuntime() {
 }
 
 export function openThreadBindingsStore() {
-  return getThreadBindingsRuntime().state.openSyncKeyedStore<ThreadBindingRecord>({
-    namespace: THREAD_BINDINGS_NAMESPACE,
-    maxEntries: THREAD_BINDINGS_MAX_ENTRIES,
-  });
+  return getThreadBindingsRuntime().state.openSyncKeyedStore<ThreadBindingRecord>(
+    THREAD_BINDINGS_STORE_OPTIONS,
+  );
 }
 
 export function openThreadBindingsStoreAsync() {
-  return getThreadBindingsRuntime().state.openKeyedStoreV2<ThreadBindingRecord>({
-    namespace: THREAD_BINDINGS_NAMESPACE,
-    maxEntries: THREAD_BINDINGS_MAX_ENTRIES,
-  });
+  return getThreadBindingsRuntime().state.openKeyedStoreV2<ThreadBindingRecord>(
+    THREAD_BINDINGS_STORE_OPTIONS,
+  );
 }
 
 export function normalizeTargetKind(

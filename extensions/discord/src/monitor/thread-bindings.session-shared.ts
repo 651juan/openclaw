@@ -71,6 +71,7 @@ export function mutateBindingsForTargetSession(
           previous: existing,
           next: nextRecord,
           persist: shouldPersistBindingMutations(),
+          requireDurable: nextRecord !== null && shouldPersistBindingMutations(),
         });
         if (!nextRecord) {
           onRemoved?.(existing, manager);

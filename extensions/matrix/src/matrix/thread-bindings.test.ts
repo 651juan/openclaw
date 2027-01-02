@@ -161,6 +161,7 @@ describe("matrix thread bindings", () => {
     }>("matrix", {
       namespace: "thread-bindings",
       maxEntries: 10_000,
+      overflowPolicy: "reject-new",
       env: { ...process.env, OPENCLAW_STATE_DIR: path.dirname(bindingsPath) },
     });
     return {
@@ -413,6 +414,7 @@ describe("matrix thread bindings", () => {
     const store = createPluginStateKeyedStoreForTests("matrix", {
       namespace: "thread-bindings",
       maxEntries: 10_000,
+      overflowPolicy: "reject-new",
       env: { ...process.env, OPENCLAW_STATE_DIR: path.dirname(bindingsPath) },
     });
     const key = "ops:df4863925b4d3d0c82df25928e615588bf4a6bd9544af82cf52100573eba9b8b";
@@ -738,6 +740,30 @@ describe("matrix thread bindings", () => {
       );
       expect(resolved?.metadata?.idleTimeoutMs).toBe(60_000);
     });
+  });
+
+  it("keeps every saved route and refuses a new one when the store is full", async () => {
+    const state = getMatrixRuntime().state;
+    const openStore = state.openKeyedStoreV2;
+    vi.spyOn(state, "openKeyedStoreV2").mockImplementation((options, authority) =>
+      openStore(
+        {
+          namespace: options.namespace,
+          overflowPolicy: options.overflowPolicy,
+          env: options.env,
+          maxEntries: 2,
+        },
+        authority,
+      ),
+    );
+    const manager = await createBindingManager();
+    await bindCurrentThread({ conversationId: "$first" });
+    await bindCurrentThread({ conversationId: "$second" });
+    await expect(bindCurrentThread({ conversationId: "$third" })).rejects.toThrow("limit");
+    const routes = [{ conversationId: "$first" }, { conversationId: "$second" }];
+    expect(manager.listBindings()).toMatchObject(routes);
+    await manager.stop();
+    expect((await createBindingManager()).listBindings()).toMatchObject(routes);
   });
 
   it("leaves lifetime values in plugin metadata without effect", async () => {

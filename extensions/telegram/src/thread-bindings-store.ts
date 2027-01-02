@@ -3,7 +3,11 @@ import { normalizeOptionalString } from "openclaw/plugin-sdk/string-coerce-runti
 import type { AccountScopedConversationBindingRecord } from "openclaw/plugin-sdk/thread-bindings-session-runtime";
 
 export const TELEGRAM_THREAD_BINDINGS_NAMESPACE = "telegram.thread-bindings";
-export const TELEGRAM_THREAD_BINDINGS_MAX_ENTRIES = 5_000;
+export const TELEGRAM_THREAD_BINDINGS_STORE_OPTIONS = {
+  namespace: TELEGRAM_THREAD_BINDINGS_NAMESPACE,
+  maxEntries: 5_000,
+  overflowPolicy: "reject-new",
+} as const;
 
 type TelegramBindingTargetKind = "subagent" | "acp" | "session";
 

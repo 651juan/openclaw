@@ -190,6 +190,7 @@ it("persists unbinds even when no manager is active", async () => {
     const store = createPluginStateSyncKeyedStoreForTests("discord", {
       namespace: "thread-bindings",
       maxEntries: 10_000,
+      overflowPolicy: "reject-new",
     });
     store.register("default:thread-1", { ...target, channelId: "parent-1", threadId: "thread-1" });
     try {
