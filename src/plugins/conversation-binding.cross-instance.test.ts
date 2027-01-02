@@ -232,7 +232,11 @@ const discordConversation = {
   accountId: "default",
   conversationId: "user:123",
 };
-const discordStoreOptions = { namespace: "thread-bindings", maxEntries: 10_000 };
+const discordStoreOptions = {
+  namespace: "thread-bindings",
+  maxEntries: 10_000,
+  overflowPolicy: "reject-new",
+} as const;
 const discordStoreAuthority = { assertCurrent() {} };
 
 describe("Discord thread binding ownership across plugin instances", () => {
